@@ -1,0 +1,43 @@
+# turni-musica — pubblica le tracce dell'app di famiglia su GitHub Pages, senza chiavi (permessi interni dell'azione).
+# Parte ogni 5 minuti (GitHub può ritardare le partenze programmate) e a mano da «Actions › pubblica-musica › Run».
+name: pubblica-musica
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pubblica-musica
+  cancel-in-progress: false
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copia le tracce da Firestore
+        id: copia
+        run: node .github/copia.mjs
+      - name: Salva nell'archivio
+        if: steps.copia.outputs.cambi != '0'
+        run: |
+          git config user.name "turni-musica"
+          git config user.email "turni-musica@users.noreply.github.com"
+          git add -A musica
+          git diff --cached --quiet || { git commit -m "musica: allineata a Firestore"; git push; }
+      - name: Prepara Pages
+        if: steps.copia.outputs.cambi != '0' || github.event_name == 'workflow_dispatch'
+        uses: actions/configure-pages@v5
+      - name: Carica il sito
+        if: steps.copia.outputs.cambi != '0' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - name: Pubblica
+        if: steps.copia.outputs.cambi != '0' || github.event_name == 'workflow_dispatch'
+        uses: actions/deploy-pages@v4
