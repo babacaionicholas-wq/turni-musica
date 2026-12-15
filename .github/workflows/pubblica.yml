@@ -1,27 +1,32 @@
 # turni-musica — pubblica le tracce dell'app di famiglia su GitHub Pages, senza chiavi (permessi interni dell'azione).
-# Parte ogni 5 minuti (GitHub può ritardare le partenze programmate) e a mano da «Actions › pubblica-musica › Run».
+# 1.12.27: le partenze programmate di GitHub arrivano con ore di ritardo, quindi l'azione resta in ascolto: controlla il
+# catalogo ogni 30 s (fino a 5 ore e mezza), appena c'è una traccia nuova la copia e pubblica, poi si riavvia da sola.
+# La partenza programmata (ogni ora) serve solo a ripartire se la catena si fosse interrotta.
 name: pubblica-musica
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
 permissions:
   contents: write
   pages: write
   id-token: write
+  actions: write
 concurrency:
   group: pubblica-musica
   cancel-in-progress: false
 jobs:
   pubblica:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 350
     environment:
       name: github-pages
     steps:
       - uses: actions/checkout@v4
-      - name: Copia le tracce da Firestore
+      - name: In ascolto e copia delle tracce da Firestore
         id: copia
+        env:
+          ATTESA_MIN: '330'
         run: node .github/copia.mjs
       - name: Salva nell'archivio
         if: steps.copia.outputs.cambi != '0'
@@ -31,13 +36,18 @@ jobs:
           git add -A musica
           git diff --cached --quiet || { git commit -m "musica: allineata a Firestore"; git push; }
       - name: Prepara Pages
-        if: steps.copia.outputs.cambi != '0' || github.event_name == 'workflow_dispatch'
+        if: steps.copia.outputs.cambi != '0'
         uses: actions/configure-pages@v5
       - name: Carica il sito
-        if: steps.copia.outputs.cambi != '0' || github.event_name == 'workflow_dispatch'
+        if: steps.copia.outputs.cambi != '0'
         uses: actions/upload-pages-artifact@v3
         with:
           path: .
       - name: Pubblica
-        if: steps.copia.outputs.cambi != '0' || github.event_name == 'workflow_dispatch'
+        if: steps.copia.outputs.cambi != '0'
         uses: actions/deploy-pages@v4
+      - name: Riparte in ascolto
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pubblica.yml --ref main -R "$GITHUB_REPOSITORY"
