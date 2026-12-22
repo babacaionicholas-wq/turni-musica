@@ -50,4 +50,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pubblica.yml --ref main -R "$GITHUB_REPOSITORY"
+        run: |
+          # GitHub spegne le azioni programmate dopo 60 giorni senza modifiche: riattivarla azzera il conto
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/pubblica.yml/enable" || true
+          gh workflow run pubblica.yml --ref main -R "$GITHUB_REPOSITORY"
